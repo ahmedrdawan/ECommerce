@@ -18,6 +18,22 @@ must require the Admin role.
 
 ## User workflows
 
+### Workflow overview
+
+```mermaid
+flowchart LR
+    A[Anonymous] --> B[Register or sign in]
+    B --> C[Customer]
+    C --> D[Browse catalog]
+    D --> E[Manage cart]
+    E --> F[Checkout]
+    F --> G[Payment]
+    G --> H[Order history]
+    C --> I[Admin sign-in]
+    I --> J[Manage catalog and stock]
+    J --> K[Process orders and refunds]
+```
+
 ### Customer
 
 1. Register or sign in.
@@ -29,6 +45,22 @@ must require the Admin role.
 7. Review order history and order details.
 8. Request cancellation only while the order is in an allowed state.
 
+```mermaid
+flowchart TD
+    A[Register or sign in] --> B[Browse catalog]
+    B --> C[Manage cart]
+    C --> D[Select delivery address]
+    D --> E[Checkout]
+    E -->|Stock and price valid| F[Create PendingPayment order]
+    E -->|Stock or price invalid| C
+    F --> G[Submit payment]
+    G -->|Succeeded| H[Paid order]
+    G -->|Failed| I[Payment Failed]
+    H --> J[View order history]
+    H -->|PendingPayment, Paid, or Processing| K[Request cancellation]
+    K --> L[Cancelled or refund initiated]
+```
+
 ### Admin
 
 1. Sign in with an Admin account.
@@ -36,6 +68,19 @@ must require the Admin role.
 3. Adjust stock with an auditable reason.
 4. Review orders and advance them only through an allowed transition.
 5. Process cancellations and refunds according to the documented policy.
+
+```mermaid
+flowchart TD
+    A[Admin sign-in] --> B[Manage categories]
+    A --> C[Manage products]
+    A --> D[Adjust stock]
+    A --> E[Review orders]
+    D --> F[Create audit record]
+    E --> G[Advance allowed order state]
+    E --> H[Process cancellation or refund]
+    G --> I[Update order]
+    H --> J[Restore stock and coordinate refund]
+```
 
 ## Product and category rules
 
@@ -103,6 +148,36 @@ Payment:
 Pending -> Succeeded
 Pending -> Failed
 Succeeded -> RefundPending -> Refunded
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> PendingPayment
+    PendingPayment --> Paid
+    PendingPayment --> Cancelled
+    Paid --> Processing
+    Paid --> Cancelled
+    Paid --> RefundPending
+    Processing --> Shipped
+    Processing --> Cancelled
+    Processing --> RefundPending
+    Shipped --> Delivered
+    Shipped --> RefundPending
+    RefundPending --> Refunded
+    Cancelled --> [*]
+    Delivered --> [*]
+    Refunded --> [*]
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending
+    Pending --> Succeeded
+    Pending --> Failed
+    Succeeded --> RefundPending
+    RefundPending --> Refunded
+    Failed --> [*]
+    Refunded --> [*]
 ```
 
 No other direct transition is allowed. Terminal states (`Delivered`, `Cancelled`,
