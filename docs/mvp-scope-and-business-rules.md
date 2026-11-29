@@ -1,0 +1,161 @@
+# MVP Scope and Business Rules
+
+This document defines the E-Commerce MVP before implementation. It is the source of
+truth for roles, workflows, domain rules, and permitted state transitions.
+
+## Roles and authorization
+
+| Role | Allowed scope |
+|---|---|
+| Customer | Register, sign in, manage owned addresses, browse the public catalog, manage one cart, checkout, and view owned orders |
+| Admin | Perform all Customer capabilities for an active account plus manage categories, products, stock, and order status |
+| Anonymous | Register, sign in, and browse public catalog data |
+
+Public registration creates a Customer account only. Admin assignment is restricted
+to an existing authorized administrative process. Every cart, address, and order
+operation must verify ownership, and every category/product management operation
+must require the Admin role.
+
+## User workflows
+
+### Customer
+
+1. Register or sign in.
+2. Browse active categories and products.
+3. Add, update, or remove cart items.
+4. Add or select a delivery address.
+5. Checkout, which revalidates prices and stock and creates an order.
+6. Complete or fail payment through the configured sandbox provider.
+7. Review order history and order details.
+8. Request cancellation only while the order is in an allowed state.
+
+### Admin
+
+1. Sign in with an Admin account.
+2. Create, update, or archive categories and products.
+3. Adjust stock with an auditable reason.
+4. Review orders and advance them only through an allowed transition.
+5. Process cancellations and refunds according to the documented policy.
+
+## Product and category rules
+
+- A category must have a unique, non-empty name and may be active or inactive.
+- A product must have a unique SKU, a non-empty name, a category, and a price greater
+  than zero.
+- Products and categories are deactivated/archiveable rather than hard-deleted.
+- Inactive categories and archived products are excluded from public catalog results.
+- Existing order items retain the name, SKU, price, and category snapshot at purchase
+  time even if catalog data later changes.
+- Public catalog reads include only active categories and products.
+
+## Cart behavior
+
+- A Customer has one persisted active cart.
+- Adding an item requires a positive integer quantity and an active product.
+- Adding the same product to the cart increments the existing quantity.
+- The server calculates line totals and the cart total; client-supplied prices are ignored.
+- Adding or updating a cart item does not reserve or deduct stock.
+- Cart contents are revalidated at checkout. A missing, inactive, changed, or
+  insufficient-stock item blocks checkout until the Customer resolves it.
+- Stale prices are not silently charged: checkout uses the current server price or
+  requires the Customer to review the updated total.
+- Clearing or removing an item creates no inventory movement.
+
+## Order and payment states
+
+### Order states
+
+| State | Meaning |
+|---|---|
+| PendingPayment | Order created and awaiting payment |
+| Paid | Payment succeeded and funds are available for fulfillment |
+| Processing | Admin is preparing or dispatching the order |
+| Shipped | Order has been handed to the shipping provider |
+| Delivered | Delivery has been confirmed |
+| Cancelled | Order cancelled and inventory restored when applicable |
+| RefundPending | Refund was initiated and is awaiting provider confirmation |
+| Refunded | Refund completed |
+
+### Payment states
+
+| State | Meaning |
+|---|---|
+| Pending | No final provider result has been received |
+| Succeeded | Provider confirmed payment |
+| Failed | Provider rejected or could not complete payment |
+| RefundPending | Refund initiated but not yet confirmed |
+| Refunded | Provider confirmed refund |
+
+Allowed transitions:
+
+```text
+Order:
+PendingPayment -> Paid -> Processing -> Shipped -> Delivered
+PendingPayment -> Cancelled
+Paid -> Processing
+Paid -> Cancelled
+Paid -> RefundPending -> Refunded
+Processing -> Cancelled
+Processing -> RefundPending -> Refunded
+Shipped -> RefundPending -> Refunded
+
+Payment:
+Pending -> Succeeded
+Pending -> Failed
+Succeeded -> RefundPending -> Refunded
+```
+
+No other direct transition is allowed. Terminal states (`Delivered`, `Cancelled`,
+and `Refunded`) do not move to an earlier state. State changes must be atomic,
+idempotent, and auditable.
+
+## Cancellation and refund rules
+
+- Customers may request cancellation while an order is `PendingPayment`, `Paid`, or
+  `Processing`.
+- An order that is `Shipped`, `Delivered`, `Cancelled`, or `Refunded` cannot be
+  cancelled through the Customer workflow.
+- Cancelling `PendingPayment` does not create a refund and restores no stock deducted
+  at a failed/abandoned checkout.
+- Cancelling `Paid` or `Processing` restores the deducted inventory exactly once and
+  initiates a refund for the amount paid.
+- A refund is not marked complete until the payment provider confirms it.
+- A cancelled order may not receive a second refund or a second inventory restoration.
+- Administrative refund decisions are restricted to Admin users and must include
+  evidence or a reason in audit logs.
+
+## Inventory policy
+
+- Stock is a non-negative integer tracked per active product.
+- Checkout is the stock-reservation/deduction point. Atomic conditional updates must
+  prevent overselling.
+- If any item fails stock validation, the entire checkout transaction rolls back:
+  no order, no stock deduction, and no cart mutation.
+- On successful checkout, stock is deducted once and the order records the purchased
+  quantity and price snapshot.
+- Stock is restored exactly once when a paid or processing order is cancelled.
+- Restoring stock after a refund or cancellation must be idempotent and transaction-safe.
+- Admin manual adjustments are permitted only with a non-empty reason and an audit record.
+
+## Non-goals
+
+The MVP does not include:
+
+- Marketplace or multi-seller management.
+- Guest checkout or cross-device anonymous carts.
+- Real card processing or storage of raw card details.
+- Shipping-rate calculation, carrier integration, tax calculation, or invoice generation.
+- Promotions, coupons, gift cards, loyalty points, or subscription products.
+- Wishlist, product reviews, recommendations, or marketplace ratings.
+- Internal chat, notifications, or fulfillment-provider automation.
+- Multiple payment providers or partial refund calculation policies beyond provider
+  sandbox support.
+
+## Acceptance checklist
+
+- [ ] Customer, Admin, and Anonymous responsibilities are explicit.
+- [ ] Customer and Admin workflows are documented.
+- [ ] Product, category, and cart rules are documented.
+- [ ] Order and payment states and allowed transitions are documented.
+- [ ] Cancellation, refund, and inventory behavior is documented.
+- [ ] MVP non-goals are explicit.
