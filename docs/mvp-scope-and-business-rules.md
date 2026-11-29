@@ -14,7 +14,8 @@ truth for roles, workflows, domain rules, and permitted state transitions.
 Public registration creates a Customer account only. Admin assignment is restricted
 to an existing authorized administrative process. Every cart, address, and order
 operation must verify ownership, and every category/product management operation
-must require the Admin role.
+must require the Admin role. Only an already-provisioned account carrying the Admin
+role may enter the Admin sign-in workflow below.
 
 ## User workflows
 
@@ -29,9 +30,9 @@ flowchart LR
     E --> F[Checkout]
     F --> G[Payment]
     G --> H[Order history]
-    C --> I[Admin sign-in]
-    I --> J[Manage catalog and stock]
-    J --> K[Process orders and refunds]
+    L[Provisioned Admin account] --> M[Admin sign-in]
+    M --> N[Manage catalog and stock]
+    N --> O[Process orders and refunds]
 ```
 
 ### Customer
@@ -51,14 +52,21 @@ flowchart TD
     B --> C[Manage cart]
     C --> D[Select delivery address]
     D --> E[Checkout]
-    E -->|Stock and price valid| F[Create PendingPayment order]
-    E -->|Stock or price invalid| C
+    E -->|Stock valid and prices unchanged| F[Create PendingPayment order]
+    E -->|Stock invalid| C
+    E -->|Price changed| P[Return price-changed response]
+    P --> Q[Customer reviews revised total]
+    Q -->|Explicitly reconfirm| F
+    Q -->|Cancel or edit cart| C
     F --> G[Submit payment]
-    G -->|Succeeded| H[Paid order]
-    G -->|Failed| I[Payment Failed]
+    G -->|Succeeded| H[Paid order; reserve converted to stock deduction]
+    G -->|Failed| I[Payment Failed; order remains PendingPayment]
+    I -->|Retry within 30 minutes| G
+    G -->|Abandoned or 30-minute timeout| J0[Cancel order and release reservation]
     H --> J[View order history]
     H -->|PendingPayment, Paid, or Processing| K[Request cancellation]
-    K --> L[Cancelled or refund initiated]
+    K -->|PendingPayment| L[Cancel and release reservation]
+    K -->|Paid or Processing| M[Cancel, restore stock, and initiate refund]
 ```
 
 ### Admin
@@ -102,8 +110,14 @@ flowchart TD
 - Adding or updating a cart item does not reserve or deduct stock.
 - Cart contents are revalidated at checkout. A missing, inactive, changed, or
   insufficient-stock item blocks checkout until the Customer resolves it.
-- Stale prices are not silently charged: checkout uses the current server price or
-  requires the Customer to review the updated total.
+- Revalidation reserves quantities atomically for `PendingPayment` orders.
+- A checkout is rejected if any cart line differs from the current server price.
+  The API returns a clear price-changed response containing the item and its previous
+  and current price. Checkout must not create an order or payment automatically.
+- After a price change, the Customer must review the revised line totals and total,
+  then explicitly reconfirm the current server prices. The reconfirmation is part of
+  the next checkout request; no order or reservation is created until reconfirmation
+  succeeds and all stock validation passes.
 - Clearing or removing an item creates no inventory movement.
 
 ## Order and payment states
@@ -112,7 +126,7 @@ flowchart TD
 
 | State | Meaning |
 |---|---|
-| PendingPayment | Order created and awaiting payment |
+| PendingPayment | Order created and awaiting payment; its quantities are reserved |
 | Paid | Payment succeeded and funds are available for fulfillment |
 | Processing | Admin is preparing or dispatching the order |
 | Shipped | Order has been handed to the shipping provider |
@@ -147,6 +161,7 @@ Shipped -> RefundPending -> Refunded
 Payment:
 Pending -> Succeeded
 Pending -> Failed
+Failed -> Pending
 Succeeded -> RefundPending -> Refunded
 ```
 
@@ -174,6 +189,7 @@ stateDiagram-v2
     [*] --> Pending
     Pending --> Succeeded
     Pending --> Failed
+    Failed --> Pending: retry
     Succeeded --> RefundPending
     RefundPending --> Refunded
     Failed --> [*]
@@ -190,25 +206,50 @@ idempotent, and auditable.
   `Processing`.
 - An order that is `Shipped`, `Delivered`, `Cancelled`, or `Refunded` cannot be
   cancelled through the Customer workflow.
-- Cancelling `PendingPayment` does not create a refund and restores no stock deducted
-  at a failed/abandoned checkout.
+- Cancelling `PendingPayment` does not create a refund. It releases every quantity
+  reserved for that order exactly once; no stock is deducted at this point.
+- A failed or abandoned/expired `PendingPayment` attempt also releases the reservation
+  exactly once. It must not reduce available stock.
 - Cancelling `Paid` or `Processing` restores the deducted inventory exactly once and
   initiates a refund for the amount paid.
+- A failed payment attempt leaves the order in `PendingPayment` and keeps the inventory
+  reservation active. The Customer may submit another payment attempt for the same order
+  within 30 minutes of checkout.
+- A payment retry may start a new `Pending` payment attempt; provider failures do not
+  create a new order, reservation, or stock deduction.
+- If the Customer cancels, abandons the order, or 30 minutes elapse after checkout,
+  the order becomes `Cancelled` and its reservation is released exactly once. Abandonment
+  and timeout must not create a refund or deduct stock.
 - A refund is not marked complete until the payment provider confirms it.
 - A cancelled order may not receive a second refund or a second inventory restoration.
+- When a post-payment return is refunded, inventory is restored exactly once only after
+  the refund policy determines that the item is returned/restocked. Refund confirmation
+  alone does not authorize a restock.
 - Administrative refund decisions are restricted to Admin users and must include
   evidence or a reason in audit logs.
 
 ## Inventory policy
 
 - Stock is a non-negative integer tracked per active product.
-- Checkout is the stock-reservation/deduction point. Atomic conditional updates must
-  prevent overselling.
+- Checkout atomically reserves quantities; it does not physically deduct stock.
+  Available stock is total stock minus all active reservations.
+- Successful payment atomically converts that order's reservation into a stock
+  deduction. This single transition prevents overselling and makes fulfillment stock
+  consistent with the paid order.
+- Failed, cancelled, or expired `PendingPayment` operations release the reservation
+  exactly once. They must not additionally deduct stock.
+- A provider payment failure is not an expiration or cancellation. It leaves the order
+  in `PendingPayment` and keeps the reservation active for the remaining 30-minute
+  checkout window. Retries use the existing order and reservation.
 - If any item fails stock validation, the entire checkout transaction rolls back:
-  no order, no stock deduction, and no cart mutation.
-- On successful checkout, stock is deducted once and the order records the purchased
-  quantity and price snapshot.
-- Stock is restored exactly once when a paid or processing order is cancelled.
+  no order, no reservation, and no cart mutation.
+- A price mismatch is a checkout validation failure. It returns a price-changed
+  response, creates no order or reservation, and requires a separate explicit
+  reconfirmation request before checkout may proceed.
+- On successful checkout, the order records its purchased quantity and price snapshot
+  while the corresponding stock quantities remain reserved.
+- Stock is deducted once when payment succeeds. It is restored exactly once when a
+  paid or processing order is cancelled.
 - Restoring stock after a refund or cancellation must be idempotent and transaction-safe.
 - Admin manual adjustments are permitted only with a non-empty reason and an audit record.
 
