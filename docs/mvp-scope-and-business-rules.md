@@ -150,22 +150,24 @@ flowchart TD
 | Processing | Admin is preparing or dispatching the order |
 | Shipped | Order has been handed to the shipping provider |
 | Delivered | Delivery has been confirmed |
-| Cancelled | Order cancelled and inventory restored when applicable |
-| RefundPending | Refund was initiated and is awaiting provider confirmation |
-| Refunded | Refund completed |
+| Cancelled | `PendingPayment` order cancelled before payment success commits; its reservation is released |
+| RefundPending | A paid order cancellation or approved post-shipment refund is awaiting provider confirmation |
+| Refunded | Provider confirmed the refund for a paid order |
 
 ### Payment-attempt states
 
 Each provider submission is a separate payment-attempt record associated with its
-order. Record the provider reference, status, creation and update timestamps, and
-failure details when an attempt fails. A retry creates a new attempt for the same
-order; it does not reset or overwrite an earlier attempt.
+order. Record its client and provider idempotency keys, provider reference, status,
+creation and update timestamps, and failure details when an attempt fails. A retry
+creates a new attempt for the same order; it does not reset or overwrite an earlier
+attempt.
 
 | State | Meaning |
 |---|---|
 | Pending | No final provider result has been received |
 | Succeeded | Provider confirmed payment |
 | Failed | Provider rejected or could not complete payment |
+| Voided | Provider confirmed an uncaptured attempt was cancelled |
 | RefundPending | Refund initiated but not yet confirmed |
 | Refunded | Provider confirmed refund |
 
@@ -176,17 +178,18 @@ Order:
 PendingPayment -> Paid -> Processing -> Shipped -> Delivered
 PendingPayment -> Cancelled
 Paid -> Processing
-Paid -> Cancelled
-Paid -> RefundPending -> Refunded
-Processing -> Cancelled
-Processing -> RefundPending -> Refunded
+Paid -> RefundPending
+Processing -> RefundPending
 Shipped -> RefundPending -> Refunded
+RefundPending -> Refunded
 
 Payment:
 Pending -> Succeeded
 Pending -> Failed
+Pending -> Voided
 Succeeded -> RefundPending -> Refunded
 Failed -> [*]
+Voided -> [*]
 ```
 
 ```mermaid
@@ -195,10 +198,8 @@ stateDiagram-v2
     PendingPayment --> Paid
     PendingPayment --> Cancelled
     Paid --> Processing
-    Paid --> Cancelled
     Paid --> RefundPending
     Processing --> Shipped
-    Processing --> Cancelled
     Processing --> RefundPending
     Shipped --> Delivered
     Shipped --> RefundPending
@@ -213,14 +214,37 @@ stateDiagram-v2
     [*] --> Pending
     Pending --> Succeeded
     Pending --> Failed
+    Pending --> Voided
     Succeeded --> RefundPending
     RefundPending --> Refunded
     Failed --> [*]
+    Voided --> [*]
     Refunded --> [*]
 ```
 
 These payment transitions apply to one attempt. `Failed` is terminal for that record;
 retrying creates a new `Pending` attempt linked to the existing order and reservation.
+`Voided` means the provider confirmed that an uncaptured attempt was cancelled. A
+captured payment must use the refund transitions instead.
+
+### Payment retry and callback idempotency
+
+- Each customer retry request carries an idempotency key scoped to the order. Repeating
+  the same key returns the existing attempt. The server atomically enforces at most one
+  `Pending` attempt per order; a concurrent retry while one is pending returns that
+  attempt instead of creating another. After an attempt becomes `Failed`, a retry with
+  a new key may create a new attempt.
+- Each attempt uses the same provider idempotency key for every submission retry, so
+  a network timeout cannot create a second provider charge for that attempt.
+- Store provider event IDs and provider payment references with uniqueness constraints.
+  Process each callback while locking or transactionally claiming its attempt and order.
+  A repeated event ID, or a success transition already applied to that payment reference,
+  is an idempotent no-op. Only one attempt may settle an order: its success transition,
+  the order transition to `Paid`, and reservation-to-stock conversion occur atomically.
+- A success for another attempt after the order is already paid or cancelled must be
+  voided or refunded exactly once; it must not cause another order transition or stock
+  deduction. Refund submissions also use a stable provider idempotency key, and duplicate
+  refund requests or confirmations must not cause a second refund or stock restoration.
 
 No other direct transition is allowed. Terminal states (`Delivered`, `Cancelled`,
 and `Refunded`) do not move to an earlier state. State changes must be atomic,
@@ -238,14 +262,17 @@ idempotent, and auditable.
   order, payment, and inventory transitions; the first committed transition wins.
   If cancellation commits first, the order stays `Cancelled`, its reservation is
   released, and no new payment retry is accepted. A later provider success must not
-  reopen the order or deduct stock; any captured payment is voided or refunded exactly
-  once. If payment success commits first, the order becomes `Paid`, its reservation
-  converts to a stock deduction, and a subsequent cancellation follows the `Paid`
-  cancellation and refund path.
+  reopen the order or deduct stock. An uncaptured attempt is voided; a captured late
+  payment is refunded through that attempt's `RefundPending` and `Refunded` states
+  while the order remains `Cancelled`. If payment success commits first, the order
+  becomes `Paid`, its reservation converts to a stock deduction, and a subsequent
+  cancellation follows the paid-order refund path.
 - Abandoning or expiring a `PendingPayment` order releases its reservation exactly
   once. It must not reduce available stock.
-- Cancelling `Paid` or `Processing` restores the deducted inventory exactly once and
-  initiates a refund for the amount paid.
+- Cancelling `Paid` or `Processing` transitions the order and its successful payment
+  attempt to `RefundPending`, restores the deducted inventory exactly once, and
+  initiates a refund. The order and attempt transition to `Refunded` only after the
+  provider confirms the refund; they do not transition to `Cancelled`.
 - A failed payment attempt leaves the order in `PendingPayment` and keeps the inventory
   reservation active. The Customer may submit another payment attempt for the same order
   within 30 minutes of checkout.
