@@ -120,15 +120,23 @@ flowchart TD
   then explicitly reconfirm by sending that token in the next checkout request. The
   token binds the authenticated Customer, cart contents (product IDs and quantities),
   and the exact quoted unit prices. Sending it confirms only those prices for that cart.
-- In one transaction, the server validates that the token is valid, unexpired, unused,
-  belongs to the Customer and current cart, and that the cart still matches its quoted
-  contents. It also checks that every current server price still equals the quoted
-  price and that all requested stock is available. Only if every check passes may the
-  server create the order with those price snapshots and reserve stock atomically.
+- In one transaction, the server must atomically claim the token (for example, a
+  conditional update from unused to claimed, or an equivalent locking strategy) and
+  verify that it is valid, unexpired, belongs to the Customer and current cart, and
+  that the cart still matches its quoted contents. Only one concurrent request may
+  successfully claim a token. The database must also enforce that a token can be linked
+  to at most one successfully created order.
+- In that same transaction, the server checks that every current server price still
+  equals the quoted price and that all requested stock is available. It creates the
+  order with those price snapshots, reserves stock, and consumes the token together
+  only if all checks succeed. Any failed validation or order/reservation operation
+  rolls back the token claim, leaving the token unconsumed. A concurrent request that
+  loses the claim must fail without creating an order or reservation.
 - If the cart changed, a quote expired, a price no longer matches, or stock is
   insufficient, checkout fails without creating an order or reservation. A changed
   price requires a fresh quote and explicit confirmation; an old token never confirms
-  a different price. A token is consumed only when checkout succeeds.
+  a different price. The token is consumed only when the checkout transaction commits
+  successfully.
 - Clearing or removing an item creates no inventory movement.
 
 ## Order and payment states
@@ -146,7 +154,12 @@ flowchart TD
 | RefundPending | Refund was initiated and is awaiting provider confirmation |
 | Refunded | Refund completed |
 
-### Payment states
+### Payment-attempt states
+
+Each provider submission is a separate payment-attempt record associated with its
+order. Record the provider reference, status, creation and update timestamps, and
+failure details when an attempt fails. A retry creates a new attempt for the same
+order; it does not reset or overwrite an earlier attempt.
 
 | State | Meaning |
 |---|---|
@@ -172,8 +185,8 @@ Shipped -> RefundPending -> Refunded
 Payment:
 Pending -> Succeeded
 Pending -> Failed
-Failed -> Pending
 Succeeded -> RefundPending -> Refunded
+Failed -> [*]
 ```
 
 ```mermaid
@@ -200,12 +213,14 @@ stateDiagram-v2
     [*] --> Pending
     Pending --> Succeeded
     Pending --> Failed
-    Failed --> Pending: retry
     Succeeded --> RefundPending
     RefundPending --> Refunded
     Failed --> [*]
     Refunded --> [*]
 ```
+
+These payment transitions apply to one attempt. `Failed` is terminal for that record;
+retrying creates a new `Pending` attempt linked to the existing order and reservation.
 
 No other direct transition is allowed. Terminal states (`Delivered`, `Cancelled`,
 and `Refunded`) do not move to an earlier state. State changes must be atomic,
@@ -227,15 +242,15 @@ idempotent, and auditable.
   once. If payment success commits first, the order becomes `Paid`, its reservation
   converts to a stock deduction, and a subsequent cancellation follows the `Paid`
   cancellation and refund path.
-- A failed or abandoned/expired `PendingPayment` attempt also releases the reservation
-  exactly once. It must not reduce available stock.
+- Abandoning or expiring a `PendingPayment` order releases its reservation exactly
+  once. It must not reduce available stock.
 - Cancelling `Paid` or `Processing` restores the deducted inventory exactly once and
   initiates a refund for the amount paid.
 - A failed payment attempt leaves the order in `PendingPayment` and keeps the inventory
   reservation active. The Customer may submit another payment attempt for the same order
   within 30 minutes of checkout.
-- A payment retry may start a new `Pending` payment attempt; provider failures do not
-  create a new order, reservation, or stock deduction.
+- Each payment retry creates a new `Pending` attempt for the same order; provider
+  failures do not create a new order, reservation, or stock deduction.
 - If the Customer cancels, abandons the order, or 30 minutes elapse after checkout,
   the order becomes `Cancelled` and its reservation is released exactly once. Abandonment
   and timeout must not create a refund or deduct stock.
@@ -255,8 +270,8 @@ idempotent, and auditable.
 - Successful payment atomically converts that order's reservation into a stock
   deduction. This single transition prevents overselling and makes fulfillment stock
   consistent with the paid order.
-- Failed, cancelled, or expired `PendingPayment` operations release the reservation
-  exactly once. They must not additionally deduct stock.
+- Cancelled or expired `PendingPayment` orders release the reservation exactly once.
+  They must not additionally deduct stock.
 - A provider payment failure is not an expiration or cancellation. It leaves the order
   in `PendingPayment` and keeps the reservation active for the remaining 30-minute
   checkout window. Retries use the existing order and reservation.
