@@ -52,7 +52,7 @@ flowchart TD
     B --> C[Manage cart]
     C --> D[Select delivery address]
     D --> E[Checkout]
-    E -->|Stock valid and prices unchanged| F[Create PendingPayment order]
+    E -->|Stock valid and prices unchanged| F[PendingPayment order]
     E -->|Stock invalid| C
     E -->|Price changed| P[Return price-changed response]
     P --> Q[Customer reviews revised total]
@@ -63,10 +63,10 @@ flowchart TD
     G -->|Failed| I[Payment Failed; order remains PendingPayment]
     I -->|Retry within 30 minutes| G
     G -->|Abandoned or 30-minute timeout| J0[Cancel order and release reservation]
+    F -->|Cancel before payment succeeds| K0[Cancel PendingPayment order and release reservation]
     H --> J[View order history]
-    H -->|PendingPayment, Paid, or Processing| K[Request cancellation]
-    K -->|PendingPayment| L[Cancel and release reservation]
-    K -->|Paid or Processing| M[Cancel, restore stock, and initiate refund]
+    H -->|Paid or Processing| K[Request cancellation]
+    K --> M[Cancel, restore deducted stock, and initiate refund]
 ```
 
 ### Admin
@@ -113,11 +113,22 @@ flowchart TD
 - Revalidation reserves quantities atomically for `PendingPayment` orders.
 - A checkout is rejected if any cart line differs from the current server price.
   The API returns a clear price-changed response containing the item and its previous
-  and current price. Checkout must not create an order or payment automatically.
+  and current price, revised totals, and an opaque `priceQuoteToken` issued by the
+  server. The token expires 10 minutes after issuance. Checkout must not create an
+  order or payment automatically.
 - After a price change, the Customer must review the revised line totals and total,
-  then explicitly reconfirm the current server prices. The reconfirmation is part of
-  the next checkout request; no order or reservation is created until reconfirmation
-  succeeds and all stock validation passes.
+  then explicitly reconfirm by sending that token in the next checkout request. The
+  token binds the authenticated Customer, cart contents (product IDs and quantities),
+  and the exact quoted unit prices. Sending it confirms only those prices for that cart.
+- In one transaction, the server validates that the token is valid, unexpired, unused,
+  belongs to the Customer and current cart, and that the cart still matches its quoted
+  contents. It also checks that every current server price still equals the quoted
+  price and that all requested stock is available. Only if every check passes may the
+  server create the order with those price snapshots and reserve stock atomically.
+- If the cart changed, a quote expired, a price no longer matches, or stock is
+  insufficient, checkout fails without creating an order or reservation. A changed
+  price requires a fresh quote and explicit confirmation; an old token never confirms
+  a different price. A token is consumed only when checkout succeeds.
 - Clearing or removing an item creates no inventory movement.
 
 ## Order and payment states
@@ -208,6 +219,14 @@ idempotent, and auditable.
   cancelled through the Customer workflow.
 - Cancelling `PendingPayment` does not create a refund. It releases every quantity
   reserved for that order exactly once; no stock is deducted at this point.
+- Cancellation/expiration and provider payment success must be serialized as atomic
+  order, payment, and inventory transitions; the first committed transition wins.
+  If cancellation commits first, the order stays `Cancelled`, its reservation is
+  released, and no new payment retry is accepted. A later provider success must not
+  reopen the order or deduct stock; any captured payment is voided or refunded exactly
+  once. If payment success commits first, the order becomes `Paid`, its reservation
+  converts to a stock deduction, and a subsequent cancellation follows the `Paid`
+  cancellation and refund path.
 - A failed or abandoned/expired `PendingPayment` attempt also releases the reservation
   exactly once. It must not reduce available stock.
 - Cancelling `Paid` or `Processing` restores the deducted inventory exactly once and
