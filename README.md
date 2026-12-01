@@ -44,8 +44,21 @@ dotnet restore ECommerce.sln
 dotnet build ECommerce.sln
 ```
 
-There are no .NET test projects yet. Add them under `tests/` as application behavior
-is implemented, then run `dotnet test ECommerce.sln`.
+Run the C# test projects, including architecture and MVP scope document checks, with
+`dotnet test ECommerce.sln`.
+
+## Architecture boundaries
+
+- `ECommerce.Domain` is the innermost project and has no project references.
+- `ECommerce.Infrastructure` references `ECommerce.Domain` and owns SQL providers,
+  persistence implementations, and external-service integrations.
+- `ECommerce.Api` references `ECommerce.Domain` and `ECommerce.Infrastructure`.
+  Controllers remain HTTP adapters, while application orchestration and services
+  belong in the API project.
+
+The project references must stay unidirectional: Domain <- Infrastructure <- API.
+No project may reference a project that depends on it, and SQL/provider details
+must not be introduced into the Domain project.
 
 ## Development workflow
 
