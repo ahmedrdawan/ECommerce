@@ -1,4 +1,4 @@
-namespace ECommerce.Domain.AppSettings;
+namespace ECommerce.Infrastructure.Configuration;
 
 public class DatabaseOptions
 {

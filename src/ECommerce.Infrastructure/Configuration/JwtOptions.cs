@@ -1,5 +1,4 @@
-
-namespace ECommerce.Domain.AppSettings;
+namespace ECommerce.Infrastructure.Configuration;
 
 public class JwtOptions
 {
@@ -10,4 +9,3 @@ public class JwtOptions
     public string Audience { get; set; } = null!;
     public int DurationInMinutes { get; set; }
 }
-

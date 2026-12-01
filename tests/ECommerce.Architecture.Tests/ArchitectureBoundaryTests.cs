@@ -26,6 +26,19 @@ public class ArchitectureBoundaryTests
             GetProjectReferences("ECommerce.Api").OrderBy(name => name));
     }
 
+    [Fact]
+    public void Domain_contains_no_configuration_option_types()
+    {
+        var domainDirectory = Path.Combine(
+            FindRepositoryRoot(),
+            "src",
+            "ECommerce.Domain");
+
+        Assert.Empty(Directory
+            .EnumerateFiles(domainDirectory, "*Options.cs", SearchOption.AllDirectories)
+            .Select(Path.GetFileName));
+    }
+
     private static IEnumerable<string> GetProjectReferences(string projectName)
     {
         var projectPath = Path.Combine(

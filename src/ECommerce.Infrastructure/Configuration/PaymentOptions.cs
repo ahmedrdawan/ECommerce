@@ -1,4 +1,4 @@
-namespace ECommerce.Domain.AppSettings;
+namespace ECommerce.Infrastructure.Configuration;
 
 public class PaymentOptions
 {
@@ -9,8 +9,6 @@ public class PaymentOptions
 
 public class StripeOptions
 {
-    public const string SectionName = "Stripe";
-
     public string SecretKey { get; set; } = null!;
     public string PublishableKey { get; set; } = null!;
 }

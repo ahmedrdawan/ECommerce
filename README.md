@@ -90,3 +90,23 @@ Never commit credentials, private keys, or machine-specific configuration. Keep 
 values in ignored environment files or the .NET Secret Manager; commit only sanitized
 templates such as `.env.example`. The repository `.gitignore` excludes local secrets,
 IDE files, and generated build/test artifacts.
+
+### Configure local secrets
+
+Run these commands from the repository root. The API project has a `UserSecretsId`,
+and ASP.NET Core loads the values from Secret Manager automatically in Development.
+
+```sh
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<database-connection-string>" --project src/ECommerce.Api
+dotnet user-secrets set "Jwt:Key" "<jwt-signing-key>" --project src/ECommerce.Api
+dotnet user-secrets set "Jwt:Issuer" "<jwt-issuer>" --project src/ECommerce.Api
+dotnet user-secrets set "Jwt:Audience" "<jwt-audience>" --project src/ECommerce.Api
+dotnet user-secrets set "Jwt:DurationInMinutes" "30" --project src/ECommerce.Api
+dotnet user-secrets set "Payment:Stripe:SecretKey" "<stripe-secret-key>" --project src/ECommerce.Api
+dotnet user-secrets set "Payment:Stripe:PublishableKey" "<stripe-publishable-key>" --project src/ECommerce.Api
+```
+
+Replace every `<...>` placeholder with a local value. Do not commit real values.
+In deployment, provide the same keys as environment variables using double
+underscores for section separators, for example `Jwt__Key` and
+`ConnectionStrings__DefaultConnection`.

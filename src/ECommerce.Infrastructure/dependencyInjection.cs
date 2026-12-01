@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Configuration;
-using ECommerce.Domain.AppSettings;
+using ECommerce.Infrastructure.Configuration;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

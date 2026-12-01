@@ -1,7 +1,7 @@
-using ECommerce.Domain.AppSettings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using ECommerce.Infrastructure.Configuration;
 
 namespace ECommerce.Architecture.Tests;
 
