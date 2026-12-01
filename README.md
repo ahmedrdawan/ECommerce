@@ -10,6 +10,10 @@ been scaffolded.
 - The .NET SDK version will be pinned in `global.json` when the solution is added.
 - No database, frontend, or hosting provider has been selected yet.
 
+## Product documentation
+
+- [MVP scope and business rules](docs/mvp-scope-and-business-rules.md)
+
 ## Local setup
 
 ### Prerequisites
