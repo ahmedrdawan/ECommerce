@@ -7,7 +7,8 @@ been scaffolded.
 ## Stack
 
 - C# and ASP.NET Core targeting .NET 10 (`net10.0`).
-- No exact SDK version is pinned in `global.json` yet.
+- The target framework, nullable reference types, implicit usings, and analyzer
+  policy are shared from `Directory.Build.props`.
 - No database, frontend, or hosting provider has been selected yet.
 
 ## Product documentation
@@ -41,11 +42,19 @@ been scaffolded.
 
 ```sh
 dotnet restore ECommerce.sln
-dotnet build ECommerce.sln
+dotnet build ECommerce.sln --configuration Debug
+dotnet build ECommerce.sln --configuration Release
 ```
 
 Run the C# test projects, including architecture and MVP scope document checks, with
 `dotnet test ECommerce.sln`.
+
+## Build and code quality
+
+All projects inherit `net10.0`, nullable reference types, and implicit usings from
+`Directory.Build.props`; project files contain only project-specific settings.
+.NET analyzers use the .NET 10 recommended analysis ruleset, and warnings are treated
+as errors. `.editorconfig` defines the shared C# formatting defaults.
 
 ## Architecture boundaries
 
