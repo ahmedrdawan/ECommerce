@@ -6,8 +6,8 @@ been scaffolded.
 
 ## Stack
 
-- C# and ASP.NET Core
-- The .NET SDK version will be pinned in `global.json` when the solution is added.
+- C# and ASP.NET Core targeting .NET 10 (`net10.0`).
+- No exact SDK version is pinned in `global.json` yet.
 - No database, frontend, or hosting provider has been selected yet.
 
 ## Product documentation
@@ -19,8 +19,8 @@ been scaffolded.
 ### Prerequisites
 
 - Git
-- A .NET SDK. The repository does not yet contain `global.json`, so an exact SDK
-  version is not currently pinned.
+- The .NET 10 SDK. The repository does not yet contain `global.json`, so an exact
+  SDK version is not pinned.
 
 ### Get started
 
@@ -31,21 +31,21 @@ been scaffolded.
    cd ECommerce
    ```
 
-2. Check that the .NET SDK is available:
+2. Check that the .NET 10 SDK is available:
 
    ```sh
    dotnet --info
    ```
 
-The application solution has not been added yet, so restore, build, and test commands
-are not available at this stage. Once a solution is present, run these from its
-directory:
+3. Restore and build the solution from the repository root:
 
 ```sh
-dotnet restore
-dotnet build
-dotnet test
+dotnet restore ECommerce.sln
+dotnet build ECommerce.sln
 ```
+
+There are no .NET test projects yet. Add them under `tests/` as application behavior
+is implemented, then run `dotnet test ECommerce.sln`.
 
 ## Development workflow
 
