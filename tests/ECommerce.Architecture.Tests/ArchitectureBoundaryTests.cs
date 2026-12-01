@@ -4,25 +4,29 @@ namespace ECommerce.Architecture.Tests;
 
 public class ArchitectureBoundaryTests
 {
+    private static readonly string[] InfrastructureReferences = ["ECommerce.Domain"];
+    private static readonly string[] ApiReferences =
+        ["ECommerce.Domain", "ECommerce.Infrastructure"];
+
     [Fact]
-    public void Domain_has_no_project_references()
+    public void DomainHasNoProjectReferences()
     {
         Assert.Empty(GetProjectReferences("ECommerce.Domain"));
     }
 
     [Fact]
-    public void Infrastructure_references_only_Domain()
+    public void InfrastructureReferencesOnlyDomain()
     {
         Assert.Equal(
-            new[] { "ECommerce.Domain" },
+            InfrastructureReferences,
             GetProjectReferences("ECommerce.Infrastructure").OrderBy(name => name));
     }
 
     [Fact]
-    public void Api_references_Domain_and_Infrastructure()
+    public void ApiReferencesDomainAndInfrastructure()
     {
         Assert.Equal(
-            new[] { "ECommerce.Domain", "ECommerce.Infrastructure" },
+            ApiReferences,
             GetProjectReferences("ECommerce.Api").OrderBy(name => name));
     }
 
