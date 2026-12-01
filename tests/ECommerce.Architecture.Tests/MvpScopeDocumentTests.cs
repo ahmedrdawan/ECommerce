@@ -16,13 +16,13 @@ public class MvpScopeDocumentTests
     [InlineData("## Cancellation and refund rules")]
     [InlineData("## Inventory policy")]
     [InlineData("## Non-goals")]
-    public void Scope_document_contains_required_sections(string section)
+    public void ScopeDocumentContainsRequiredSections(string section)
     {
         Assert.Contains(section, ScopeDocument);
     }
 
     [Fact]
-    public void Scope_document_contains_order_and_payment_state_machines()
+    public void ScopeDocumentContainsOrderAndPaymentStateMachines()
     {
         Assert.Contains("Allowed transitions:", ScopeDocument);
         Assert.Contains("PendingPayment -> Paid", ScopeDocument);
@@ -30,7 +30,7 @@ public class MvpScopeDocumentTests
     }
 
     [Fact]
-    public void Readme_links_to_scope_document()
+    public void ReadmeLinksToScopeDocument()
     {
         var readme = File.ReadAllText(Path.Combine(RepositoryRoot, "README.md"));
 
