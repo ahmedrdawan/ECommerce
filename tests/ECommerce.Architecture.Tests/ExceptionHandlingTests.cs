@@ -69,6 +69,21 @@ public sealed class ExceptionHandlingTests
             && detail.GetString()?.Contains("database-password", StringComparison.Ordinal) == true);
     }
 
+    [Theory]
+    [InlineData(typeof(NotFoundException), "The requested resource was not found.")]
+    [InlineData(typeof(ConflictException), "The request conflicts with the current state.")]
+    public async Task ProductionUsesGenericDetailsForResourceExceptions(
+        Type exceptionType,
+        string expectedDetail)
+    {
+        var exception = CreateException(exceptionType);
+        using var response = await HandleAsync(exception, "Production");
+
+        using var document = JsonDocument.Parse(response.Body);
+        Assert.Equal(expectedDetail,
+            document.RootElement.GetProperty("detail").GetString());
+    }
+
     [Fact]
     public async Task DevelopmentIncludesExceptionMessage()
     {

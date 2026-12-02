@@ -78,6 +78,11 @@ public class GlobalExceptionHandler(
             return exception.Message;
         }
 
-        return exception is NotFoundException or ConflictException ? exception.Message : null;
+        return exception switch
+        {
+            NotFoundException => "The requested resource was not found.",
+            ConflictException => "The request conflicts with the current state.",
+            _ => null
+        };
     }
 }
