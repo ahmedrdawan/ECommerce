@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using ECommerce.Infrastructure.Configuration;
+using Microsoft.OpenApi;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -10,6 +11,7 @@ public static class DependencyInjectionExtentions
         services.AddDatabaseOptions(configuration);
         services.AddJwtOptions(configuration);
         services.AddPaymentOptions(configuration);
+        services.AddSwaggerUi();
 
         return services;
     }
@@ -64,4 +66,23 @@ public static class DependencyInjectionExtentions
 
         return services;
     }
+
+    public static IServiceCollection AddSwaggerUi(this IServiceCollection services)
+    {
+        services.AddEndpointsApiExplorer();
+        services.AddSwaggerGen(options =>
+        {
+            options.SwaggerDoc("v1", new OpenApiInfo
+            {
+                Title = "ECommerce API",
+                Version = "v1"
+            });
+        });
+
+        return services;
+    }
+
+
+
+    
 }

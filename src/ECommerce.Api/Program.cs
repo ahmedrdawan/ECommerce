@@ -1,3 +1,4 @@
+using ECommerce.Api.Middleware;
 using Microsoft.OpenApi;
 
 namespace ECommerce.Api;
@@ -9,16 +10,9 @@ public class Program
         var builder = WebApplication.CreateBuilder(args);
         builder.Services.AddControllers();
         builder.Services.AddInfrastructure(builder.Configuration);
-        builder.Services.AddEndpointsApiExplorer();
-
-        builder.Services.AddSwaggerGen(options =>
-        {
-            options.SwaggerDoc("v1", new OpenApiInfo
-            {
-                Title = "ECommerce API",
-                Version = "v1"
-            });
-        });
+        builder.Services.AddProblemDetails();
+        builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+        
 
         var app = builder.Build();
 
@@ -30,7 +24,7 @@ public class Program
                 options.SwaggerEndpoint("/swagger/v1/swagger.json", "ECommerce API v1");
             });
         }
-
+        app.UseExceptionHandler();
         app.UseHttpsRedirection();
         app.UseAuthorization();
 
