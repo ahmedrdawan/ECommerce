@@ -32,6 +32,10 @@ public sealed class HealthEndpointTests(HealthApiFactory factory) : IClassFixtur
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("ECommerce API", document.RootElement.GetProperty("info").GetProperty("title").GetString());
         Assert.Equal("v1", document.RootElement.GetProperty("info").GetProperty("version").GetString());
+        Assert.True(document.RootElement
+            .GetProperty("paths")
+            .TryGetProperty("/api/health", out var healthEndpoint));
+        Assert.True(healthEndpoint.TryGetProperty("get", out _));
     }
 }
 
