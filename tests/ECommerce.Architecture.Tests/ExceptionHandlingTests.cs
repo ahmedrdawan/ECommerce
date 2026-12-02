@@ -3,6 +3,9 @@ using ECommerce.Api.Exceptions;
 using ECommerce.Api.Middleware;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
@@ -94,6 +97,39 @@ public sealed class ExceptionHandlingTests
         using var document = JsonDocument.Parse(response.Body);
         Assert.Equal("development-only-message",
             document.RootElement.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task UnsupportedAcceptHeaderStillReturnsProblemDetails()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Environment.EnvironmentName = "Production";
+        builder.WebHost.UseTestServer();
+        builder.Services.AddProblemDetails();
+        builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+
+        await using var app = builder.Build();
+        app.UseExceptionHandler();
+        app.MapGet("/test", (HttpContext _) =>
+            throw new NotFoundException("internal-database-record-id"));
+
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/test");
+        request.Headers.Add("Accept", "text/html");
+
+        using var response = await client.SendAsync(request);
+        var body = await response.Content.ReadAsStringAsync();
+        using var document = JsonDocument.Parse(body);
+
+        Assert.Equal(StatusCodes.Status404NotFound, (int)response.StatusCode);
+        Assert.Equal("application/problem+json",
+            response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(StatusCodes.Status404NotFound,
+            document.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal("The requested resource was not found.",
+            document.RootElement.GetProperty("detail").GetString());
+        Assert.False(body.Contains("internal-database-record-id", StringComparison.Ordinal));
     }
 
     private static Exception CreateException(Type exceptionType)

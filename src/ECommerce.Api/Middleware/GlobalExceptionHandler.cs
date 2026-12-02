@@ -40,11 +40,25 @@ public class GlobalExceptionHandler(
             problemDetails.Extensions["errors"] = validationException.Errors;
         }
 
-        return await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
+        var written = await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = httpContext,
             ProblemDetails = problemDetails
         });
+
+        if (written)
+        {
+            return true;
+        }
+
+        httpContext.Response.ContentType = "application/problem+json";
+        await httpContext.Response.WriteAsJsonAsync(
+            problemDetails,
+            options: null,
+            contentType: "application/problem+json",
+            cancellationToken);
+
+        return true;
     }
 
     private static (int StatusCode, string Title) MapException(Exception exception) => exception switch
