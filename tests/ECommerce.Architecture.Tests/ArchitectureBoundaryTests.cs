@@ -31,7 +31,7 @@ public class ArchitectureBoundaryTests
     }
 
     [Fact]
-    public void Domain_contains_no_configuration_option_types()
+    public void DomainContainsNoConfigurationOptionTypes()
     {
         var domainDirectory = Path.Combine(
             FindRepositoryRoot(),

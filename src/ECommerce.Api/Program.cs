@@ -1,40 +1,48 @@
 using Microsoft.OpenApi;
 
-var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddControllers();
-builder.Services.AddInfrastructure(builder.Configuration);
+namespace ECommerce.Api;
 
-builder.Services.AddSwaggerGen(options =>
+public class Program
 {
-    options.SwaggerDoc("v1", new OpenApiInfo
+    public static void Main(string[] args)
     {
-        Title = "ECommerce API",
-        Version = "v1"
-    });
-});
+        var builder = WebApplication.CreateBuilder(args);
+        builder.Services.AddControllers();
+        builder.Services.AddInfrastructure(builder.Configuration);
 
-var app = builder.Build();
+        builder.Services.AddSwaggerGen(options =>
+        {
+            options.SwaggerDoc("v1", new OpenApiInfo
+            {
+                Title = "ECommerce API",
+                Version = "v1"
+            });
+        });
 
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI(options =>
-    {
-        options.SwaggerEndpoint("/swagger/v1/swagger.json", "ECommerce API v1");
-    });
+        var app = builder.Build();
+
+        if (app.Environment.IsDevelopment())
+        {
+            app.UseSwagger();
+            app.UseSwaggerUI(options =>
+            {
+                options.SwaggerEndpoint("/swagger/v1/swagger.json", "ECommerce API v1");
+            });
+        }
+
+        app.UseHttpsRedirection();
+        app.UseAuthorization();
+
+        app.MapGet("/api/health", () => TypedResults.Ok(new
+            {
+                status = "Healthy",
+                applicationName = "ECommerce.Api"
+            }))
+            .WithName("GetHealth")
+            .WithSummary("Check API health")
+            .WithDescription("Returns the API status and application name without checking database availability.");
+
+        app.MapControllers();
+        app.Run();
+    }
 }
-
-app.UseHttpsRedirection();
-app.UseAuthorization();
-
-app.MapGet("/api/health", () => TypedResults.Ok(new
-    {
-        status = "Healthy",
-        applicationName = "ECommerce.Api"
-    }))
-    .WithName("GetHealth")
-    .WithSummary("Check API health")
-    .WithDescription("Returns the API status and application name without checking database availability.");
-
-app.MapControllers();
-app.Run();

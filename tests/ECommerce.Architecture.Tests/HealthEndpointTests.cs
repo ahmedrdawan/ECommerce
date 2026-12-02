@@ -35,7 +35,7 @@ public sealed class HealthEndpointTests(HealthApiFactory factory) : IClassFixtur
     }
 }
 
-public sealed class HealthApiFactory : WebApplicationFactory<Program>
+public sealed class HealthApiFactory : WebApplicationFactory<ECommerce.Api.Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

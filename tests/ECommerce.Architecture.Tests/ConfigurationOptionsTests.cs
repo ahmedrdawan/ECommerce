@@ -8,7 +8,7 @@ namespace ECommerce.Architecture.Tests;
 public class ConfigurationOptionsTests
 {
     [Fact]
-    public void AddInfrastructure_binds_and_validates_configuration()
+    public void AddInfrastructureBindsAndValidatesConfiguration()
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -45,7 +45,7 @@ public class ConfigurationOptionsTests
     [InlineData("Jwt:DurationInMinutes", "0")]
     [InlineData("Payment:Stripe:SecretKey", "")]
     [InlineData("Payment:Stripe:PublishableKey", "")]
-    public void Missing_required_configuration_fails_options_validation(
+    public void MissingRequiredConfigurationFailsOptionsValidation(
         string missingSetting,
         string missingValue)
     {
