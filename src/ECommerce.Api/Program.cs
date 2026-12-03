@@ -35,9 +35,15 @@ public class Program
                 .Enrich.WithProperty("Environment", builder.Environment.EnvironmentName)
                 .ReadFrom.Services(services)
                 .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
-                .WriteTo.Seq(builder.Configuration["Seq:ServerUrl"] ?? "http://localhost:5341",
-                            formatProvider: CultureInfo.InvariantCulture)
                 .ReadFrom.Configuration(builder.Configuration);
+
+            var seqServerUrl = builder.Configuration["Seq:ServerUrl"];
+            if (!string.IsNullOrWhiteSpace(seqServerUrl))
+            {
+                configuration.WriteTo.Seq(
+                    seqServerUrl,
+                    formatProvider: CultureInfo.InvariantCulture);
+            }
         }); 
 
         var app = builder.Build();
