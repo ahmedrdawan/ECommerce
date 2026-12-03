@@ -119,3 +119,12 @@ Replace every `<...>` placeholder with a local value. Do not commit real values.
 In deployment, provide the same keys as environment variables using double
 underscores for section separators, for example `Jwt__Key` and
 `ConnectionStrings__DefaultConnection`.
+
+### Configure Seq
+
+The Seq sink is disabled unless `Seq:ServerUrl` is configured. Set it with
+Secret Manager for local development:
+
+```sh
+dotnet user-secrets set "Seq:ServerUrl" "http://localhost:5341" --project src/ECommerce.Api
+```
