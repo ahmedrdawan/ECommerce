@@ -9,6 +9,32 @@ namespace ECommerce.Architecture.Tests;
 public sealed class HealthEndpointTests(HealthApiFactory factory) : IClassFixture<HealthApiFactory>
 {
     [Fact]
+    public async Task RequestUsesIncomingCorrelationId()
+    {
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/health");
+        request.Headers.Add("X-Correlation-ID", "valid-client-id_123");
+
+        using var response = await client.SendAsync(request);
+
+        Assert.True(response.Headers.TryGetValues("X-Correlation-ID", out var values));
+        Assert.Equal("valid-client-id_123", Assert.Single(values));
+    }
+
+    [Fact]
+    public async Task RequestGeneratesCorrelationIdWhenHeaderIsMissing()
+    {
+        using var client = factory.CreateClient();
+        using var response = await client.GetAsync("/api/health");
+
+        Assert.True(response.Headers.TryGetValues("X-Correlation-ID", out var values));
+        var correlationId = Assert.Single(values);
+
+        Assert.False(string.IsNullOrWhiteSpace(correlationId));
+        Assert.True(Guid.TryParse(correlationId, out _));
+    }
+
+    [Fact]
     public async Task GetHealthReturnsStatusAndApplicationNameWithoutDatabaseAccess()
     {
         using var client = factory.CreateClient();

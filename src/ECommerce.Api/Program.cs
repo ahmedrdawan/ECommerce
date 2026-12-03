@@ -1,5 +1,8 @@
+using System.Globalization;
 using ECommerce.Api.Middleware;
 using Microsoft.OpenApi;
+using Serilog;
+using Serilog.Events;
 
 namespace ECommerce.Api;
 
@@ -22,6 +25,21 @@ public class Program
         builder.Services.AddProblemDetails();
         builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
+        builder.Services.AddSerilog((services, configuration) =>
+        {
+            configuration
+                .MinimumLevel.Information()
+                .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+                .Enrich.FromLogContext()
+                .Enrich.WithMachineName()
+                .Enrich.WithProperty("Environment", builder.Environment.EnvironmentName)
+                .ReadFrom.Services(services)
+                .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
+                .WriteTo.Seq(builder.Configuration["Seq:ServerUrl"] ?? "http://localhost:5341",
+                            formatProvider: CultureInfo.InvariantCulture)
+                .ReadFrom.Configuration(builder.Configuration);
+        }); 
+
         var app = builder.Build();
 
         if (app.Environment.IsDevelopment())
@@ -32,6 +50,9 @@ public class Program
                 options.SwaggerEndpoint("/swagger/v1/swagger.json", "ECommerce API v1");
             });
         }
+        app.UseMiddleware<CorrelationIdMiddleware>();
+        app.UseSerilogRequestLogging();
+
         app.UseExceptionHandler();
         app.UseHttpsRedirection();
         app.UseAuthorization();
