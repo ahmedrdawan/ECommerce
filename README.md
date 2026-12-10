@@ -1,19 +1,21 @@
 # ECommerce
 
-ECommerce is a single-store e-commerce MVP. This repository is currently at the
-project-foundation stage; the application solution and source projects have not yet
-been scaffolded.
+ECommerce is a single-store e-commerce MVP. The repository contains the application
+foundation and design documentation; PostgreSQL persistence is not yet implemented.
 
 ## Stack
 
 - C# and ASP.NET Core targeting .NET 10 (`net10.0`).
+- PostgreSQL is the planned relational database; see the schema design before
+  implementing persistence.
 - The target framework, nullable reference types, implicit usings, and analyzer
   policy are shared from `Directory.Build.props`.
-- No database, frontend, or hosting provider has been selected yet.
+- No frontend or hosting provider has been selected yet.
 
-## Product documentation
+## Product and data documentation
 
 - [MVP scope and business rules](docs/mvp-scope-and-business-rules.md)
+- [PostgreSQL relational schema and ERD](docs/postgresql-relational-schema.md)
 
 ## Local setup
 
