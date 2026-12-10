@@ -34,6 +34,9 @@ public class PostgreSqlSchemaDocumentTests
     public void SchemaDocumentDefinesRelationshipsMoneyAndOrderSnapshots()
     {
         Assert.Contains("erDiagram", SchemaDocument);
+        Assert.Contains("users ||--o{ carts : owns", SchemaDocument);
+        Assert.Contains("products ||--o| inventory : tracks", SchemaDocument);
+        Assert.Contains("users o|--o{ inventory_movements : records", SchemaDocument);
         Assert.Contains("numeric(19,4)", SchemaDocument);
         Assert.Contains("purchase-time snapshots", SchemaDocument);
         Assert.Contains("partial unique index", SchemaDocument);

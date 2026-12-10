@@ -31,13 +31,13 @@ erDiagram
     users ||--o{ user_roles : assigned
     roles ||--o{ user_roles : grants
     users ||--o{ addresses : saves
-    users ||--o| carts : owns
+    users ||--o{ carts : owns
     carts ||--o{ cart_items : contains
     products ||--o{ cart_items : selected
     categories ||--o{ products : groups
-    products ||--|| inventory : tracks
+    products ||--o| inventory : tracks
     products ||--o{ inventory_movements : changes
-    users ||--o{ inventory_movements : records
+    users o|--o{ inventory_movements : records
     users ||--o{ checkout_quotes : requests
     carts ||--o{ checkout_quotes : quoted
     checkout_quotes ||--o{ checkout_quote_items : prices
