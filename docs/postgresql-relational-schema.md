@@ -3,6 +3,9 @@
 This document defines the persistence design for the single-store MVP and is
 implemented by the versioned EF Core migration in
 `src/ECommerce.Infrastructure/Migrations`. The business workflows and state transitions in
+This document defines the persistence design for the single-store MVP. It is a
+design artifact, not an applied migration: PostgreSQL persistence and migrations
+must be implemented separately. The business workflows and state transitions in
 [MVP scope and business rules](mvp-scope-and-business-rules.md) remain authoritative.
 
 ## Design conventions

@@ -3,12 +3,16 @@
 ECommerce is a single-store e-commerce MVP. PostgreSQL persistence is implemented with
 EF Core migrations; the design documentation remains the source of truth for business
 invariants that are enforced transactionally by application workflows.
+ECommerce is a single-store e-commerce MVP. The repository contains the application
+foundation and design documentation; PostgreSQL persistence is not yet implemented.
 
 ## Stack
 
 - C# and ASP.NET Core targeting .NET 10 (`net10.0`).
 - PostgreSQL is the relational database. The schema is created by the EF Core migration
   in `src/ECommerce.Infrastructure/Migrations`.
+- PostgreSQL is the planned relational database; see the schema design before
+  implementing persistence.
 - The target framework, nullable reference types, implicit usings, and analyzer
   policy are shared from `Directory.Build.props`.
 - No frontend or hosting provider has been selected yet.
