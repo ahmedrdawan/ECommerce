@@ -1,5 +1,7 @@
 using System.Globalization;
 using ECommerce.Api.Middleware;
+using ECommerce.Infrastructure.Data;
+using ECommerce.Infrastructure.SeedData;
 using Microsoft.OpenApi;
 using Serilog;
 using Serilog.Events;
@@ -8,7 +10,7 @@ namespace ECommerce.Api;
 
 public class Program
 {
-    public static void Main(string[] args)
+    public static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
         builder.Services.AddControllers();
@@ -50,6 +52,10 @@ public class Program
 
         if (app.Environment.IsDevelopment())
         {
+            if (builder.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
+            {
+                await DevelopmentDatabaseInitializer.MigrateAndSeedAsync(app.Services);
+            }
             app.UseSwagger();
             app.UseSwaggerUI(options =>
             {

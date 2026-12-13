@@ -1,5 +1,8 @@
 using Microsoft.Extensions.Configuration;
 using ECommerce.Infrastructure.Configuration;
+using ECommerce.Infrastructure.Data;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -7,9 +10,23 @@ public static class DependencyInjectionExtentions
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddDatabaseOptions(configuration);
+        services.AddDatabase(configuration);
         services.AddJwtOptions(configuration);
         services.AddPaymentOptions(configuration);
+
+        return services;
+    }
+
+    public static IServiceCollection AddDatabase(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddDatabaseOptions(configuration);
+        services.AddDbContext<ECommerceDbContext>((serviceProvider, options) =>
+        {
+            var databaseOptions = serviceProvider
+                .GetRequiredService<Microsoft.Extensions.Options.IOptions<DatabaseOptions>>()
+                .Value;
+            options.UseNpgsql(databaseOptions.DefaultConnection);
+        });
 
         return services;
     }
