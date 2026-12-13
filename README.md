@@ -1,13 +1,14 @@
 # ECommerce
 
-ECommerce is a single-store e-commerce MVP. The repository contains the application
-foundation and design documentation; PostgreSQL persistence is not yet implemented.
+ECommerce is a single-store e-commerce MVP. PostgreSQL persistence is implemented with
+EF Core migrations; the design documentation remains the source of truth for business
+invariants that are enforced transactionally by application workflows.
 
 ## Stack
 
 - C# and ASP.NET Core targeting .NET 10 (`net10.0`).
-- PostgreSQL is the planned relational database; see the schema design before
-  implementing persistence.
+- PostgreSQL is the relational database. The schema is created by the EF Core migration
+  in `src/ECommerce.Infrastructure/Migrations`.
 - The target framework, nullable reference types, implicit usings, and analyzer
   policy are shared from `Directory.Build.props`.
 - No frontend or hosting provider has been selected yet.
@@ -40,7 +41,13 @@ foundation and design documentation; PostgreSQL persistence is not yet implement
    dotnet --info
    ```
 
-3. Restore and build the solution from the repository root:
+3. Install the EF Core CLI used by the migration workflow:
+
+   ```sh
+   dotnet tool install --global dotnet-ef --version 10.0.0
+   ```
+
+4. Restore and build the solution from the repository root:
 
 ```sh
 dotnet restore ECommerce.sln
@@ -50,6 +57,36 @@ dotnet build ECommerce.sln --configuration Release
 
 Run the C# test projects, including architecture and MVP scope document checks, with
 `dotnet test ECommerce.sln`.
+
+### PostgreSQL database setup and reset
+
+Set `ConnectionStrings:DefaultConnection` in User Secrets as shown below, then apply
+the versioned schema with:
+
+```sh
+dotnet ef database update --project src/ECommerce.Infrastructure --startup-project src/ECommerce.Api
+```
+
+For an opt-in local convenience flow, set `Database:ApplyMigrationsOnStartup` to
+`true` in Development configuration. Development API startup then applies pending
+migrations and inserts a small, fixed development-only catalog seed (`Customer`,
+`Admin`, one category, and one product). The seed is idempotent and is never executed
+outside the `Development` environment. Tests and normal startup leave database access
+disabled unless this setting is explicitly enabled.
+
+To reset a local development database, remove and recreate only the database named in
+your local connection string, then run `dotnet ef database update` again. The migration
+`Down` operation is also available for a controlled reset:
+
+```sh
+dotnet ef database drop --project src/ECommerce.Infrastructure --startup-project src/ECommerce.Api --force
+dotnet ef database update --project src/ECommerce.Infrastructure --startup-project src/ECommerce.Api
+```
+
+Never run the drop command against a shared or production database. The migration
+creates the `pgcrypto` extension, all tables and constraints described in the
+[PostgreSQL relational schema and ERD](docs/postgresql-relational-schema.md), and the
+indexes required for the documented lookup paths.
 
 ## Build and code quality
 
@@ -61,7 +98,10 @@ as errors. `.editorconfig` defines the shared C# formatting defaults.
 ## Architecture boundaries
 
 - `ECommerce.Domain` is the innermost project and has no project references.
-- `ECommerce.Infrastructure` references `ECommerce.Domain` and owns SQL providers,
+- `ECommerce.Domain` contains persistence-agnostic catalog entities under
+  `src/ECommerce.Domain/Models`.
+- `ECommerce.Infrastructure` references `ECommerce.Domain` and owns the EF Core
+  context under `src/ECommerce.Infrastructure/Data`, migrations, SQL providers,
   persistence implementations, and external-service integrations.
 - `ECommerce.Api` references `ECommerce.Domain` and `ECommerce.Infrastructure`.
   Controllers remain HTTP adapters, while application orchestration and services
